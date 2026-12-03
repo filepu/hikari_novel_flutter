@@ -53,7 +53,11 @@ jobs:
           set -x
           NDK_VER=28.2.13676358
           if [ ! -d "$ANDROID_HOME/ndk/$NDK_VER" ]; then
-            yes | sdkmanager --install "ndk;$NDK_VER"
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            [ -x "$SDKMANAGER" ] || SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
+            echo "using $SDKMANAGER"
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            yes | "$SDKMANAGER" --install "ndk;$NDK_VER" >/dev/null
           fi
           TC="$ANDROID_HOME/ndk/$NDK_VER/toolchains/llvm/prebuilt/linux-x86_64"
           RES=$(ls -d "$TC"/lib/clang/*/ | tail -1); RES=${RES%/}
