@@ -45,6 +45,35 @@ jobs:
         with:
           targets: aarch64-linux-android
 
+      # btls-sys 只给 bindgen 传 --sysroot，不传 --target，也不带 clang 内置头目录，
+      # 在 Linux 上会报 "unknown type name 'uint32_t'"。这里补齐目标三元组、架构头目录
+      # 和 resource-dir，并优先用 NDK 自带的 libclang（版本与头文件一致）。
+      - name: Configure bindgen for Android NDK
+        run: |
+          set -x
+          NDK_VER=28.2.13676358
+          if [ ! -d "$ANDROID_HOME/ndk/$NDK_VER" ]; then
+            yes | sdkmanager --install "ndk;$NDK_VER"
+          fi
+          TC="$ANDROID_HOME/ndk/$NDK_VER/toolchains/llvm/prebuilt/linux-x86_64"
+          RES=$(ls -d "$TC"/lib/clang/*/ | tail -1); RES=${RES%/}
+          echo "resource dir: $RES"
+          ls "$RES/include" | grep -E '^(stdint|stddef)\.h' || true
+          echo "NDK libclang:"; ls "$TC/lib" | grep -i clang || true
+          echo "host libclang ($LIBCLANG_PATH):"; ls "$LIBCLANG_PATH" | grep -i clang || true
+          printf '#include <sys/types.h>\n#include <pthread.h>\nint main(void){return 0;}\n' > /tmp/t.c
+          try() { echo "--- $*"; "$@" -fsyntax-only /tmp/t.c 2>&1 | head -12; }
+          try clang --sysroot "$TC/sysroot" || true
+          try clang --sysroot "$TC/sysroot" -I"$RES/include" || true
+          try clang --sysroot "$TC/sysroot" -resource-dir "$RES" || true
+          try clang --target=aarch64-linux-android --sysroot "$TC/sysroot" \
+              -I"$TC/sysroot/usr/include/aarch64-linux-android" -resource-dir "$RES" || true
+          try "$TC/bin/clang" --target=aarch64-linux-android24 --sysroot "$TC/sysroot" || true
+          if ls "$TC/lib"/libclang.so* >/dev/null 2>&1; then
+            echo "LIBCLANG_PATH=$TC/lib" >> "$GITHUB_ENV"
+          fi
+          echo "BINDGEN_EXTRA_CLANG_ARGS=--target=aarch64-linux-android -I$TC/sysroot/usr/include/aarch64-linux-android -resource-dir $RES" >> "$GITHUB_ENV"
+
       - name: Show versions
         run: |
           flutter --version
