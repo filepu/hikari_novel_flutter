@@ -76,7 +76,9 @@ fn build_client(store: Arc<MemoryCookieStore>, follow_redirects: bool) -> Client
         .emulation(
             Emulation::builder()
                 .profile(Profile::Chrome136)
-                .platform(Platform::MacOS)
+                // Android 真机必须用 Platform::Android：手机网络上发 macOS 桌面 Chrome
+                // 的指纹（UA / sec-ch-ua-platform 与设备矛盾）会被 Cloudflare 托管质询。
+                .platform(Platform::Android)
                 .build(),
         )
         .cookie_provider(store)
